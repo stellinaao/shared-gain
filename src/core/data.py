@@ -135,6 +135,29 @@ def load_sess(
     trial_data = add_bswitch_itrial(trial_data)
     trial_data = add_strategy_model_params(subj_id, sess_id, trial_data)
 
+    # add svds
+    if add_svd:
+        svds_df, trial_data, flag_del_t0 = get_svd_df(
+            subj_id,
+            sess_id,
+            trial_data,
+            session_data,
+            svd_stepsize=svd_stepsize,
+            alignment=alignment,
+            tpre=tpre,
+            tpost=tpost,
+            full_trial=full_trial,
+        )
+
+        # if flag_del_t0:
+        #     psths = {reg: psths[reg][:,1:,:] for reg in psths}
+        #     psths, spike_times = rem_low_fr(psths, spike_times, thresh=thresh, binwidth_ms=binwidth_ms)
+
+        if full_trial:
+            trial_data = trial_data.join(svds_df)
+        else:
+            trial_data[svds_df.columns] = svds_df.reset_index(drop=True).values
+
     # get psths
     psths, spike_times, tbin_edges = get_psths_ref(
         spike_times,
@@ -149,26 +172,9 @@ def load_sess(
         tpre_ref,
         tpost_ref,
         alignment_ref,
-        thresh=1,
+        thresh=thresh,
     )
 
-    # add svds
-    if add_svd:
-        svds_df, trial_data = get_svd_df(
-            subj_id,
-            sess_id,
-            trial_data,
-            session_data,
-            svd_stepsize=svd_stepsize,
-            alignment=alignment,
-            tpre=tpre,
-            tpost=tpost,
-            full_trial=full_trial,
-        )
-        if full_trial:
-            trial_data = trial_data.join(svds_df)
-        else:
-            trial_data[svds_df.columns] = svds_df.reset_index(drop=True).values
     if add_licks:
         licks_df = get_licks_df(
             subj_id,
@@ -489,9 +495,11 @@ def get_svd_df(
     movie_frame = session_data["events"]["event_timestamps"][1]
 
     # to handle sessions where ttls were acquired before labcams started
+    flag_del_t0 = False
     if max(np.diff(movie_frame)) > 0.1:
         movie_frame = movie_frame[np.argmax(np.diff(movie_frame)) + 1 :]
         trial_data.drop(index=trial_data.index[0], axis=0, inplace=True)
+        flag_del_t0 = True
 
     movements = np.load(
         DATA_DIR
@@ -533,7 +541,7 @@ def get_svd_df(
 
         svd_df = pd.DataFrame({f"SVD_{i}": list(svd_tavg[:, :, i]) for i in range(200)})
 
-    return svd_df, trial_data
+    return svd_df, trial_data, flag_del_t0
 
 
 def get_licks_df(subj_id, sess_id, trial_data, session_data, **trial_idx_kwargs):
@@ -651,7 +659,7 @@ def get_psths(
         ~np.isnan(trial_data["response_time"])
         if ("response_prev" not in trial_data.columns or not prev_filter)
         else (~np.isnan(trial_data["response_time"]))
-        & (~trial_data["response_prev"] == 0)
+        & ~(trial_data["response_prev"] == 0)
     )  # account for trials where there was no response
     mask_reward = trial_data["rewarded"]
 
@@ -1296,6 +1304,7 @@ def get_dm(
     tv_names["base_regressors"] = base_regressors
     tv_names["strategy_params"] = strategy_names
     tv_names["interaction"] = interaction_names
+    tv_names["movement"] = ["svd"]
 
     return (tents, tvs), (tv_names, tv_idxs)
 

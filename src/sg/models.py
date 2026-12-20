@@ -343,15 +343,18 @@ class Encoder:
             )
 
         else:
-            encoder = RidgeCV(
+            ridge_kw = dict(
                 alphas=np.logspace(
                     -self.max_reg, self.max_reg, 2 * self.max_reg + 1, base=10
                 ),
                 alpha_per_target=True,
-            ).fit(
-                tvs[train_idxs],
-                robs[train_idxs] - baseline_predict[train_idxs],
             )
+            X_tr = tvs[train_idxs]
+            Y_tr = robs[train_idxs] - baseline_predict[train_idxs]
+            try:
+                encoder = RidgeCV(**ridge_kw).fit(X_tr, Y_tr)
+            except np.linalg.LinAlgError:
+                encoder = RidgeCV(gcv_mode="eigen", **ridge_kw).fit(X_tr, Y_tr)
 
         return baseline_predict[test_idxs] + encoder.predict(tvs[test_idxs]), encoder
 

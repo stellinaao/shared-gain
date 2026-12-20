@@ -175,9 +175,10 @@ def plot_scorr_all(
     )
 
     if do_save:
-        save_dir = FIGURES_DIR / "scorr" / subj_id / sess_id / f"scorr.{format}"
+        save_dir = FIGURES_DIR / "scorr" / f"{subj_id}_{sess_id}-scorr.{format}"
         save_dir.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(save_dir, dpi=300, bbox_inches="tight")
+    plt.close(fig)
 
 
 def plot_ncorr_all(
@@ -188,7 +189,7 @@ def plot_ncorr_all(
     )
 
     if do_save:
-        save_dir = FIGURES_DIR / "ncorr" / subj_id / sess_id / f"ncorr.{format}"
+        save_dir = FIGURES_DIR / "ncorr" / f"{subj_id}_{sess_id}-ncorr.{format}"
         save_dir.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(save_dir, dpi=300, bbox_inches="tight")
-    fig.close()
+    plt.close(fig)

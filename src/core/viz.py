@@ -4,6 +4,8 @@ import seaborn as sns
 
 from matplotlib.collections import LineCollection
 from matplotlib.colors import LogNorm, to_rgb
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 
 from sklearn.linear_model import LinearRegression
 from scipy.stats import pearsonr, sem
@@ -491,7 +493,6 @@ def plot_kdes(
         raise ValueError("norm can be either 'linear' or 'log'")
 
     colors = plt.get_cmap(cmap)(np.linspace(0, 1, len(data)))
-    print("hai")
 
     for (data_label, data_vals), default_color in zip(data.items(), colors):
         if not do_sem:
@@ -816,6 +817,98 @@ def plot_grouped_violin(
     ax.set_xticks(x, conditions, rotation=45, ha="right")
     ax.set_ylabel(ylabel)
     ax.set_title(title)
+
+    return fig, ax
+
+
+def plot_grouped_means(
+    data: dict,
+    ylim=None,
+    colors: dict = {},
+    markers: dict = {},
+    cmap="tab10",
+    scale_ms=True,
+    ms=4,
+    ms_frac=0.8,
+    ms_range=(1.5, 8),
+    errorbar_kwargs: dict = {},
+    cluster_frac=0.6,
+    legend=True,
+    legend_kwargs: dict = {},
+    ax=None,
+):
+    if ax is None:
+        fig, ax = plt.subplots(figsize=(2.5, 2.5), tight_layout=True)
+    else:
+        fig = ax.get_figure()
+
+    subjects = list(data)
+    groups = list(dict.fromkeys(g for sub in data.values() for g in sub))
+    hues = list(
+        dict.fromkeys(h for sub in data.values() for grp in sub.values() for h in grp)
+    )
+    default_colors = plt.get_cmap(cmap)(np.linspace(0, 1, len(hues)))
+    default_markers = ["o", "s", "^", "D", "v", "P", "X", "*"]
+    colors_ = {h: colors.get(h, c) for h, c in zip(hues, default_colors)}
+    markers_ = {
+        s: markers.get(s, default_markers[k % len(default_markers)])
+        for k, s in enumerate(subjects)
+    }
+
+    w = 0.8 / len(hues)
+    sw = w * cluster_frac / len(subjects)
+
+    ax.set_xlim(-0.5, len(groups) - 0.5)
+
+    if scale_ms:
+        # width of one entry in points: x extent is pinned, so let the layout settle and measure
+        fig.draw_without_rendering()
+        pts_per_unit = ax.get_window_extent().width * 72 / fig.dpi / len(groups)
+        ms_ = float(np.clip(sw * pts_per_unit * ms_frac, *ms_range))
+    else:
+        ms_ = ms
+
+    for j, hue in enumerate(hues):
+        hue_offset = (j - (len(hues) - 1) / 2) * w
+        for k, subj in enumerate(subjects):
+            offset = hue_offset + (k - (len(subjects) - 1) / 2) * sw
+            pos, means, sems = [], [], []
+            for i, group in enumerate(groups):
+                vals = np.asarray(data[subj].get(group, {}).get(hue, []), dtype=float)
+                vals = vals[np.isfinite(vals)]
+                if len(vals) > 0:
+                    pos.append(i + offset)
+                    means.append(vals.mean())
+                    sems.append(
+                        vals.std(ddof=1) / np.sqrt(len(vals)) if len(vals) > 1 else 0.0
+                    )
+            if not pos:
+                continue
+
+            kwargs = dict(
+                fmt=markers_[subj],
+                color=colors_[hue],
+                ms=ms_,
+                elinewidth=0.8,
+                capsize=1.5,
+                zorder=3,
+            )
+            kwargs.update(errorbar_kwargs.get(hue, {}))
+            ax.errorbar(pos, means, yerr=sems, **kwargs)
+
+    ax.set_ylim(ylim)
+    ax.axhline(y=0, color="#666666", linestyle="--", linewidth=0.5)
+    ax.set_xticks(np.arange(len(groups)), groups, rotation=45, ha="right")
+
+    if legend:
+        handles = [Patch(facecolor=colors_[h], label=h) for h in hues]
+        handles += [
+            Line2D(
+                [], [], marker=markers_[s], color="k", linestyle="none", ms=ms_, label=s
+            )
+            for s in subjects
+        ]
+        ax.legend(handles=handles, framealpha=0.3, **legend_kwargs)
 
     return fig, ax
 
