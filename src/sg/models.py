@@ -1339,7 +1339,10 @@ def make_tre_dme(enc_class: Type[Encoder] = Encoder, **kwargs):
             ):
                 self.baseline_predict()
 
-            self.yhats = {"encoder": np.zeros((self.num_samples, self.num_units))}
+            self.yhats = {
+                k: np.zeros((self.num_samples, self.num_units))
+                for k in ["baseline", "encoder"]
+            }
 
             for i, (train_idxs, test_idxs) in enumerate(
                 KFold(n_splits=n_folds, shuffle=True, random_state=0).split(self.robs)
@@ -1351,6 +1354,9 @@ def make_tre_dme(enc_class: Type[Encoder] = Encoder, **kwargs):
                     idxs=(train_idxs, test_idxs),
                     baseline_predict=self.robs_predict["baseline"],
                 )
+
+            self.baseline_predict()
+            self.yhats["baseline"] = self.robs_predict["baseline"]
 
             self.scores = {
                 k: r2_score(
