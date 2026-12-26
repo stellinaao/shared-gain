@@ -815,8 +815,10 @@ class ShuffledEncoder:
         ]
 
     def get_cvr2(self, pivot, n_iters=20):
-        if pivot not in self.regressors:
+        if pivot not in self.regressors and pivot is not None:
             raise ValueError(f"pivot {pivot} is not in {self.regressors}")
+        if pivot is None:
+            pivot = "nonsense"
 
         if not hasattr(self, "cvr2"):
             self.cvr2_unit = {}
